@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Sandlot Starz — Batting Prototype</title>
 <style>
   :root{
@@ -586,7 +586,7 @@
 </style>
 </head>
 <body>
-<header><h1>SANDLOT STARZ</h1><span>full game v1.35 &nbsp;<span id="musTgl" title="music">♪</span></span></header>
+<header><h1>SANDLOT STARZ</h1><span>full game v1.39 &nbsp;<span id="musTgl" title="music">♪</span></span></header>
 
 <div id="board">
   <div class="cell"><span class="lbl" id="lRuns">SCORE</span><span class="val" id="sRuns">0-0</span></div>
@@ -3328,11 +3328,28 @@ let last = performance.now();
 // and you were left staring at a frozen field. Now we always re-arm the next frame, and
 // we report what actually broke instead of the browser's useless "Script error."
 let loopErrs = 0;
+// Zoom is locked during live gameplay (an accidental pinch shouldn't steal a swing/
+// fielding tap), but allowed everywhere else — menus, rosters, stat screens, settings
+// — so dense text is actually readable when installed as a home-screen app, where
+// there's no browser chrome to fall back on. Only touches the DOM when the menu/
+// gameplay state actually changes, not every frame.
+let __zoomLocked = null;
+function syncZoomLock(){
+  const wantLock = S.phase !== "menu" && S.phase !== "over";
+  if (wantLock === __zoomLocked) return;
+  __zoomLocked = wantLock;
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (!vp) return;
+  vp.setAttribute("content", wantLock
+    ? "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    : "width=device-width, initial-scale=1.0, viewport-fit=cover");
+}
 function loop(now){
   try{
     const dt = Math.max(0, Math.min(50, now-last)); last = now;
     step(dt);
     render();
+    syncZoomLock();
   }catch(err){
     loopErrs++;
     reportErr(err, "frame");
@@ -4444,6 +4461,8 @@ function closeDerby(){
   try{ refreshModes(); }catch(e){}
   S.derby = null;
   S.allStar = false;
+  S.phase = "menu";   // the derby's own at-bats can leave this at "ready"/etc — the
+                       // player is back at a menu screen now, phase must say so too
   startMusic();
   // played at the All-Star break? drop back into the season
   if (LEAGUE.active) showLeague(); else showHub();
@@ -5269,7 +5288,7 @@ function showTeamSelect(){
   markScreen(showTeamSelect);
   const ids = Object.keys(TEAMS);
   mPanel.innerHTML =
-    `<div class="rTitle"><span>SELECT YOUR TEAM</span></div>`+
+    `<div class="rTitle"><span>SELECT YOUR TEAM</span><button class="buy" id="tsHelp">? HELP</button></div>`+
     `<div class="note" style="opacity:.75">pick the club you'll manage</div>`+
     `<div class="teamGrid">`+
       ids.map(id=>{
@@ -5281,6 +5300,7 @@ function showTeamSelect(){
       }).join("")+
     `</div>`;
   paintLogos();
+  document.getElementById("tsHelp").addEventListener("click", ()=>showHelp(showTeamSelect));
   mPanel.querySelectorAll(".teamPick").forEach(b=>b.addEventListener("click", ()=>{
     selUs = b.dataset.t;
     selThem = Object.keys(TEAMS).find(k=>k!==selUs);
@@ -5398,6 +5418,38 @@ function audioDiag(){
   rows.push(ok(SFX.on) + " sfx switch: " + (SFX.on ? "on" : "off"));
   rows.push(ok(MUSIC.playing) + " music loop: " + (MUSIC.playing ? "running" : "stopped"));
   return rows.join("<br>");
+}
+
+// ---------- HELP: how the game works, for a first-time player ----------
+function showHelp(returnTo){
+  markScreen(showHelp);
+  mPanel.innerHTML =
+    `<div class="rTitle"><span>HOW TO PLAY</span></div>`+
+
+    `<div class="rTitle" style="font-size:11px"><span>THE TWO MODES</span></div>`+
+    `<div class="row" style="opacity:.85">CAREER — a full season against the league: standings, playoffs, contracts, your record book. Progress carries forward game to game.</div>`+
+    `<div class="row" style="opacity:.85">EXHIBITION — one game, any opponent, nothing on the line. Good for practice or just a quick game.</div>`+
+
+    `<div class="rTitle" style="font-size:11px"><span>BATTING</span></div>`+
+    `<div class="row" style="opacity:.85">Pick CONTACT, POWER, or BUNT before the pitch. A meter fills as the ball approaches — swing (tap SWING! or press the button) when it lines up with the sweet spot. Early or late swings still put the ball in play, just weaker.</div>`+
+    `<div class="row" style="opacity:.85">\u25c4\u25b6\u25b2\u25bc or drag moves your swing to cover a different part of the zone.</div>`+
+
+    `<div class="rTitle" style="font-size:11px"><span>BASE RUNNING</span></div>`+
+    `<div class="row" style="opacity:.85">Once the ball's in play, \u25b2\u25bc (or swipe) sends runners; STEAL! attempts a stolen base while the pitcher's in his motion. A ball that's already a clean double or better can't be thrown out at the base it earned \u2014 only a stretch for an extra base is ever really in doubt.</div>`+
+
+    `<div class="rTitle" style="font-size:11px"><span>FIELDING & PITCHING</span></div>`+
+    `<div class="row" style="opacity:.85">On defense, move your fielder under the ball and tap to catch, then tap a base to throw. Choosing a pitch and location happens before every delivery \u2014 mix speeds and corners to keep hitters off balance.</div>`+
+
+    `<div class="rTitle" style="font-size:11px"><span>RUNNING YOUR CLUB</span></div>`+
+    `<div class="row" style="opacity:.85">TEAM PAGE is where the club lives day to day: player cards and training, the front office (managers, free agents, trades), and your ballpark. LEAGUE has the standings, schedule, and record book. None of it is required to enjoy a game \u2014 it's there when you want to dig in.</div>`+
+
+    `<div class="rTitle" style="font-size:11px"><span>GOOD TO KNOW</span></div>`+
+    `<div class="row" style="opacity:.85">Your progress saves automatically as you play. \u2699 SETTINGS has a manual SAVE CODE/LOAD CODE if you ever want a backup, plus a NEW GAME reset if you want to start over.</div>`+
+
+    `<div class="mBtns"><button id="helpBack">BACK</button></div>`;
+  document.getElementById("helpBack").addEventListener("click", ()=>{
+    if (returnTo) returnTo(); else goBack();
+  });
 }
 
 // ---------- SETTINGS: one page for everything that used to be scattered ----------
@@ -5537,11 +5589,12 @@ function showHub(msg){
     `<div class="rTitle"><span>HOME PARK</span><span style="font-size:10px;opacity:.7">${sd.name} \u00b7 CAP ${sd.cap.toLocaleString()}</span></div>`+
     `<div class="row" style="opacity:.75">tap TEAM PAGE \u2192 BALLPARK to upgrade facilities</div>`+
 
-    `<div class="mBtns"><button id="hubSettings">\u2699 SETTINGS</button></div>`;
+    `<div class="mBtns"><button id="hubHelp">? HELP</button><button id="hubSettings">\u2699 SETTINGS</button></div>`;
   refreshModes();
   paintLogos();
   const ct = document.getElementById("hubChangeTeam");
   if (ct) ct.addEventListener("click", ()=>{ if (!LEAGUE.active) showTeamSelect(); });
+  document.getElementById("hubHelp").addEventListener("click", ()=>showHelp());
   document.getElementById("hubSettings").addEventListener("click", ()=>showSettings());
 }
 function seasonLive(){ return LEAGUE.active && LEAGUE.round < LEAGUE.games; }
@@ -5758,7 +5811,7 @@ function wireRenames(){
 }
 function showRosters(){
   markScreen(showRosters);
-  mPanel.innerHTML = rosterHTML(selUs) + rosterHTML(selThem) +
+  mPanel.innerHTML = rosterHTML(selUs) +
     `<div class="note">tap a player for his CARD \u00b7 \u270e = rename \u00b7 use SAVE to keep changes</div>`;
   wireRenames();
   paintLogos();
