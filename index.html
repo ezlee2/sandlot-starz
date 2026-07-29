@@ -226,6 +226,8 @@
   #mPanel .stRow.me{background:rgba(255,217,74,.14);border:1px solid var(--bulb);}
   #mPanel .stTeam{text-align:left;font-weight:bold;letter-spacing:1px;overflow:hidden;text-overflow:ellipsis;}
   /* ---- MODE PICKER: the three ways to play, front and center ---- */
+  #homeShell{width:100%;max-width:440px;}
+  #homeShell.hide{display:none;}
   #modePick{display:flex;flex-direction:column;gap:10px;width:100%;max-width:440px;margin:6px 0 4px;}
   #modePick .mode{
     display:flex;flex-direction:column;align-items:flex-start;gap:3px;
@@ -586,7 +588,7 @@
 </style>
 </head>
 <body>
-<header><h1>SANDLOT STARZ</h1><span>full game v1.39 &nbsp;<span id="musTgl" title="music">♪</span></span></header>
+<header><h1>SANDLOT STARZ</h1><span>full game v1.45 &nbsp;<span id="musTgl" title="music">♪</span></span></header>
 
 <div id="board">
   <div class="cell"><span class="lbl" id="lRuns">SCORE</span><span class="val" id="sRuns">0-0</span></div>
@@ -610,29 +612,21 @@
 <div id="menu">
   <h2>SANDLOT STARZ</h2>
   <div id="wallet"></div>
-  <div id="modePick">
-    <button class="mode" id="modeCareer">
-      <span class="mTitle">&#9733; CAREER</span>
-      <span class="mSub">play a season · playoffs · contracts · the record book</span>
-    </button>
-    <button class="mode" id="modeExhib">
-      <span class="mTitle">&#9918; EXHIBITION</span>
-      <span class="mSub">one game, any opponent · nothing on the line</span>
-    </button>
-    <button class="mode" id="modeDerby">
-      <span class="mTitle">&#9733; HOME RUN DERBY</span>
-      <span class="mSub">swing for the fences · 8-man bracket · prize money</span>
-    </button>
-  </div>
-  <div class="mBtns">
-    <button id="btnTeam">TEAM PAGE</button>
-    <button id="btnLeague">LEAGUE</button>
-    <button id="btnSettings">⚙ SETTINGS</button>
-    <button id="btnSave">SAVE</button>
-    <button id="btnLoad">LOAD</button>
-  </div>
-  <div class="mBtns">
-    <button id="btnChangeTeam">⚾ SELECT / CHANGE TEAM</button>
+  <div id="homeShell">
+    <div id="modePick">
+      <button class="mode" id="modeCareer">
+        <span class="mTitle">&#9733; CAREER</span>
+        <span class="mSub">play a season · playoffs · contracts · the record book</span>
+      </button>
+      <button class="mode" id="modeExhib">
+        <span class="mTitle">&#9918; EXHIBITION</span>
+        <span class="mSub">one game, any opponent · nothing on the line</span>
+      </button>
+      <button class="mode" id="modeDerby">
+        <span class="mTitle">&#9733; HOME RUN DERBY</span>
+        <span class="mSub">swing for the fences · 8-man bracket · prize money</span>
+      </button>
+    </div>
   </div>
   <div id="navBar">
     <button id="navBack" title="back">&#9664; BACK</button>
@@ -2174,7 +2168,7 @@ function launchBall(outcome, dt, power, bunt, dirOverride){
     else { kind = "liner"; dist = fr*(0.45+Math.random()*0.15); hMax = 30; }
     dur = 950;
   } else { // OUT — ball flies along the spray line; the right fielder ranges over to meet it
-    kind = power ? "fly" : (Math.random()<0.5 ? "grounder" : "fly");
+    kind = power ? (Math.random()<0.72 ? "fly" : "grounder") : (Math.random()<0.5 ? "grounder" : "fly");
     const pool = FIELDERS.map((f,i)=>({f,i}))
       .filter(o => kind==="fly" ? o.f.depth>0.6 : o.f.depth<0.6);
     pool.sort((a,b)=>Math.abs(a.f.dir-dir)-Math.abs(b.f.dir-dir));
@@ -3063,8 +3057,15 @@ function aiSwingNow(){
   const wm = 0.85 + (ai.con + mgrB(S.teamThem,"CON")) * 0.35;
   const W = plan.power ? {p:58*wm, g:125*wm, f:200*wm} : {p:75*wm, g:150*wm, f:220*wm};
   let result = adt<W.p ? "perfect" : adt<W.g ? "good" : adt<W.f ? "foul" : "whiff";
-  if (S.pitch.isBall && result==="perfect") result = "good";
-  if (S.pitch.isBall && result==="good" && Math.random()<0.5) result = "foul";
+  // chasing a pitch out of the zone should rarely produce clean, homer-capable
+  // contact — even a well-timed swing at a ball is fighting the pitch's location,
+  // not just its timing. Measured before this fix: perfect always fell only to
+  // "good" and good only had a 50% chance of falling to foul, so a chased ball
+  // still resulted in live contact roughly half the time it was swung at at all.
+  if (S.pitch.isBall){
+    if (result==="perfect") result = Math.random()<0.7 ? "foul" : "good";
+    else if (result==="good") result = Math.random()<0.75 ? (Math.random()<0.6?"foul":"whiff") : "good";
+  }
   // late steering yanks the ball off their barrel
   const st = Math.abs(S.pitch.steer||0);
   if (st > 38 && result!=="whiff" && Math.random() < 0.5) result = "whiff";
@@ -5235,10 +5236,12 @@ function statsHTML(){
   const t = TEAMS[selUs];
   const rowFor = (pl, tag) => {
     const s = pl.st, avg = s.ab ? ("."+String(Math.round(s.h/s.ab*1000)).padStart(3,"0")) : ".---";
-    return `<div class="row scard" data-sc="${tag}">${padN(pl.name,9)} ${padN(String(s.ab),3)} ${padN(String(s.h),2)} ${padN(String(s.hr),2)}  ${padN(String(s.rbi),2)}  ${padN(String(s.r),2)} ${padN(String(s.bb),2)}  ${avg}</div>`;
+    return `<div class="row scard" data-sc="${tag}">`+
+      `<span class="rName">${pl.name}</span>`+
+      `<span class="rStats"><b>AB</b>${s.ab} <b>H</b>${s.h} <b>HR</b>${s.hr} <b>RBI</b>${s.rbi} <b>R</b>${s.r} <b>BB</b>${s.bb} <b>AVG</b>${avg}</span>`+
+    `</div>`;
   };
   return `<div class="rTitle"><span>${t.name} SEASON BATTING</span></div>` +
-    `<div class="row" style="opacity:.6">NAME       AB  H  HR RBI  R  BB  AVG</div>` +
     t.starters.map((pl,i)=>rowFor(pl, "star:"+i)).join("") +
     t.pitchers.map((pl,i)=>({pl,i})).filter(o=>o.pl.st.ab||o.pl.st.bb).map(o=>rowFor(o.pl, "pit:"+o.i)).join("");
 }
@@ -5544,10 +5547,34 @@ function showSettings(msg){
   const stm = document.getElementById("setTeam");
   if (stm) stm.addEventListener("click", ()=>{ if (!LEAGUE.active) showTeamSelect(); });
   document.getElementById("setSave").addEventListener("click", ()=>{
-    const b = document.getElementById("btnSave"); if (b) b.click();
+    mPanel.innerHTML = `<div class="rTitle"><span>SAVE CODE</span></div>`+
+      `<textarea class="codeBox" readonly>${saveCode()}</textarea>`+
+      `<div class="note">copy this code somewhere safe \u00b7 paste it into LOAD CODE to restore your league, teams, and money</div>`+
+      `<div class="mBtns"><button id="setBackFromSave">BACK</button></div>`;
+    const ta = mPanel.querySelector("textarea"); ta.focus(); ta.select();
+    document.getElementById("setBackFromSave").addEventListener("click", ()=>showSettings());
   });
   document.getElementById("setLoad").addEventListener("click", ()=>{
-    const b = document.getElementById("btnLoad"); if (b) b.click();
+    mPanel.innerHTML = `<div class="rTitle"><span>LOAD CODE</span></div>`+
+      `<textarea class="codeBox" placeholder="paste your save code here"></textarea>`+
+      `<div class="mBtns"><button id="btnApplyCode">APPLY</button><button id="setBackFromLoad">BACK</button></div><div class="note" id="loadNote"></div>`;
+    document.getElementById("setBackFromLoad").addEventListener("click", ()=>showSettings());
+    document.getElementById("btnApplyCode").addEventListener("click", ()=>{
+      const r = loadCode(mPanel.querySelector("textarea").value);
+      if (!r.ok){
+        document.getElementById("loadNote").textContent = "BAD CODE \u2014 CHECK THE PASTE AND TRY AGAIN";
+        return;
+      }
+      // A correct load with no visible confirmation reads as a broken one — jump
+      // straight to a screen that actually shows the restored team instead of leaving
+      // the player on a blank textarea after tapping APPLY. But if the code itself never
+      // carried a team (an old save made before this field existed), say so honestly —
+      // claiming "welcome back" to a team that was never actually in the code is worse
+      // than saying nothing.
+      if (LEAGUE.active) showSeason();
+      else if (r.hadTeam) showHub("\u2605 LOADED! WELCOME BACK TO " + TEAMS[selUs].name + ".");
+      else showHub("\u2605 LOADED \u2014 but this code is from before team-select was saved, so it kept " + TEAMS[selUs].name + ". Save again to lock in your team going forward.");
+    });
   });
   const ng = document.getElementById("setNewGame");
   if (ng) ng.addEventListener("click", ()=>{
@@ -5581,6 +5608,7 @@ function showHub(msg){
   const sd = stadiumOf(t);
   mPanel.innerHTML = `<div class="rTitle"><span>${logoHTML(selUs,22)} ${t.name}</span><button class="buy" id="hubChangeTeam" ${LEAGUE.active?"disabled style='opacity:.35'":""}>CHANGE TEAM</button></div>`+
     (msg ? `<div class="row" style="color:var(--bulb)">${msg}</div>` : ``)+
+    `<div class="mBtns"><button id="hubTeamPage">TEAM PAGE</button><button id="hubLeague">LEAGUE</button></div>`+
     `<div class="note" style="font-size:11px;line-height:2">`+
     `TEAM PAGE — cards, training, front office, ballpark<br>`+
     `LEAGUE — standings, schedule, the record book</div>`+
@@ -5594,6 +5622,8 @@ function showHub(msg){
   paintLogos();
   const ct = document.getElementById("hubChangeTeam");
   if (ct) ct.addEventListener("click", ()=>{ if (!LEAGUE.active) showTeamSelect(); });
+  document.getElementById("hubTeamPage").addEventListener("click", showTeamPage);
+  document.getElementById("hubLeague").addEventListener("click", showLeague);
   document.getElementById("hubHelp").addEventListener("click", ()=>showHelp());
   document.getElementById("hubSettings").addEventListener("click", ()=>showSettings());
 }
@@ -5763,15 +5793,23 @@ function showLeague(){
 function rosterHTML(id){
   const t = TEAMS[id];
   const row = (pl, tag) =>
-    `<div class="row pcard" data-pc="${tag}">${padN(String(pl.num),2)} ${padN(pl.pos,3)} ${padN(pl.name,9)} ${pl.bats}  ${pl.avg} ${padN(String(pl.hr),3)} ${r99(pl.pow)}  ${r99(pl.con)}  ${r99(pl.spd)}  ${r99(pl.def)} <span class="edit" data-rn="${tag}">\u270e</span></div>`;
+    `<div class="row pcard" data-pc="${tag}">`+
+      `<span class="rName">#${pl.num} ${pl.pos} ${pl.name} \u00b7 ${pl.bats}</span>`+
+      `<span class="rStats"><b>AVG</b>${pl.avg} <b>HR</b>${pl.hr} <b>P</b>${r99(pl.pow)} <b>C</b>${r99(pl.con)} <b>S</b>${r99(pl.spd)} <b>D</b>${r99(pl.def)}</span>`+
+      `<span class="edit" data-rn="${tag}">\u270e</span>`+
+    `</div>`;
+  const pitRow = (pl, i) =>
+    `<div class="row pcard" data-pc="pit:${id}:${i}">`+
+      `<span class="rName">#${pl.num} P ${pl.name} \u00b7 ${pl.hand}</span>`+
+      `<span class="rStats"><b>STA</b>${pl.stamMax} <b>${pl.arsenal.length}</b> pitches</span>`+
+      `<span class="edit" data-rn="pit:${id}:${i}">\u270e</span>`+
+    `</div>`;
   return `<div class="rTitle"><span>${logoHTML(id,24)} ${t.name} <span class="edit" data-rn="team:${id}">\u270e</span></span></div>` +
-    `<div class="row" style="opacity:.6"># POS NAME      B  AVG  HR  PWR CON SPD DEF</div>` +
-    `<div class="row" style="opacity:.6">— PITCHING STAFF (${t.pitchers.length}) —</div>` +
-    t.pitchers.map((pl,i)=>
-      `<div class="row pcard" data-pc="pit:${id}:${i}">${padN(String(pl.num),2)} P   ${padN(pl.name,9)} ${pl.hand}  STA ${padN(String(pl.stamMax),3)} \u00b7 ${pl.arsenal.length} PITCHES <span class="edit" data-rn="pit:${id}:${i}">\u270e</span></div>`).join("") +
-    `<div class="row" style="opacity:.6">— STARTERS (8) —</div>` +
+    `<div class="rTitle" style="font-size:11px"><span>PITCHING STAFF (${t.pitchers.length})</span></div>` +
+    t.pitchers.map((pl,i)=>pitRow(pl,i)).join("") +
+    `<div class="rTitle" style="font-size:11px"><span>STARTERS (8)</span></div>` +
     t.starters.map((pl,i)=>row(pl, "star:"+id+":"+i)).join("") +
-    `<div class="row" style="opacity:.6">— BENCH (${t.bench.length}) —</div>` +
+    `<div class="rTitle" style="font-size:11px"><span>BENCH (${t.bench.length})</span></div>` +
     t.bench.map((pl,i)=>row(pl, "ben:"+id+":"+i)).join("");
 }
 function askName(label, current, maxLen, cb){
@@ -5889,6 +5927,13 @@ function drawFace(cnv, pl, team){
   const HR2 = HAIR_COLORS[h % HAIR_COLORS.length];
   const MO = ["#6b4326","#20160e","#c9c2b4"][ (h>>2) % 3 ];
   const bigNose = (h>>6) % 2 === 0;
+  // face SHAPE — not just recoloring. Until now every player of a given gender shared
+  // one identical brow/eye/jaw silhouette; only skin tone, hair color, and facial hair
+  // varied on top of it, which is exactly why faces read as generic. This picks a
+  // genuinely different brow width, eye spacing, and jaw taper per player, the same
+  // deterministic-per-name approach already used for body build — driven by a fresh
+  // hash bit range so it doesn't correlate with any trait already claimed above.
+  const faceShape = (h>>8) % 3;   // 0 standard, 1 narrow (close-set), 2 wide
   const A=BRIM, C=CAP, S=SK, s=SS, E=EYE, w=BROW, M=MO, J=JER, N="#0000001f", H="#ffffff26", G=HR2;
 
   // ---- facial hair (men) / hair length (women): several tiers, not a binary switch,
@@ -5897,6 +5942,16 @@ function drawFace(cnv, pl, team){
   const femaleTier = (h>>4) % 3;      // 0 short/cropped, 1 shoulder-length, 2 long ponytail
   const bigNoseRow = "..SSSSSSSnnSSSSSSS..";
   const plainRow   = "..SSSSSSSSSSSSSSSS..";
+  // face SHAPE rows for the female template — same idea as the male BROW_ROW/EYE_ROW
+  // below, but each hair tier wraps the face in different decorative edge characters
+  // (cropped hair uses plain edges, shoulder-length and ponytail frame it with hair
+  // strands), so each tier needs its own verified row rather than one shared splice.
+  const F_BROW_T0 = [".GSwwSSSSSSSSSSwwSG.", ".GSSSwwSSSSSSwwSSSG.", ".wwSSSSSSSSSSSSSSww."][faceShape];
+  const F_EYE_T0  = ["..SSEESSSSSSSSEESS..", "..SSSSEESSSSEESSSS..", "..EESSSSSSSSSSSSEE.."][faceShape];
+  const F_BROW_T12 = ["GsSwwSSSSSSSSSSwwSsG", "GsSSSwwSSSSSSwwSSSsG", "GwwSSSSSSSSSSSSSSwwG"][faceShape];
+  const F_EYE_T1A = [".sSSEESSSSSSSSEESSs.", ".sSSSSEESSSSEESSSSs.", ".sEESSSSSSSSSSSSEEs."][faceShape];
+  const F_EYE_T1B = ["GsSSEESSSSSSSSEESSsG", "GsSSSSEESSSSEESSSSsG", "GsEESSSSSSSSSSSSEEsG"][faceShape];
+  const F_EYE_T2B = ["..SSEESSSSSSSSEESS..", "..SSSSEESSSSEESSSS..", "..EESSSSSSSSSSSSEE.."][faceShape];
 
   const rows = female ? (() => {
     if (femaleTier === 0){
@@ -5911,10 +5966,10 @@ function drawFace(cnv, pl, team){
         "..GSSSSSSSSSSSSSSG..",
         ".GsSSSSSSSSSSSSSSsG.",
         ".GSSSSSSSSSSSSSSSSG.",
-        ".GSwwSSSSSSSSSSwwSG.",
+        F_BROW_T0,
         "..SSSSSSSSSSSSSSSS..",
-        "..SSEESSSSSSSSEESS..",
-        "..SSEESSSSSSSSEESS..",
+        F_EYE_T0,
+        F_EYE_T0,
         "..SSSSSSSSSSSSSSSS..",
         bigNoseRow, bigNoseRow,
         "..SSSSSSSSSSSSSSSS..",
@@ -5938,10 +5993,10 @@ function drawFace(cnv, pl, team){
         "GGGSSSSSSSSSSSSSSGGG",
         "GsGSSSSSSSSSSSSSSGsG",
         "GsSSSSSSSSSSSSSSSSsG",
-        "GsSwwSSSSSSSSSSwwSsG",
+        F_BROW_T12,
         ".sSSSSSSSSSSSSSSSSs.",
-        ".sSSEESSSSSSSSEESSs.",
-        "GsSSEESSSSSSSSEESSsG",
+        F_EYE_T1A,
+        F_EYE_T1B,
         "GsSSSSSSSSSSSSSSSSsG",
         "GsSSSSSSSnnSSSSSSSsG",
         "..SSSSSSSSSSSSSSSS..",
@@ -5963,10 +6018,10 @@ function drawFace(cnv, pl, team){
       "GGGSSSSSSSSSSSSSSGGG",
       "GsGSSSSSSSSSSSSSSGsG",
       "GsSSSSSSSSSSSSSSSSsG",
-      "GsSwwSSSSSSSSSSwwSsG",
+      F_BROW_T12,
       ".sSSSSSSSSSSSSSSSSs.",
-      ".sSSEESSSSSSSSEESSs.",
-      "..SSEESSSSSSSSEESS..",
+      F_EYE_T1A,
+      F_EYE_T2B,
       "..SSSSSSSSSSSSSSSS..",
       bigNoseRow, bigNoseRow,
       "..SSSSSSSSSSSSSSSS..",
@@ -5978,6 +6033,21 @@ function drawFace(cnv, pl, team){
       "....JJJJJJJJJJJJ....",
     ];
   })() : (() => {
+    const BROW_ROW = [
+      "..SwwSSSSSSSSSSwwS..",   // 0 standard
+      "..SSSwwSSSSSSwwSSS..",   // 1 narrow — brows pulled toward center
+      ".wSSSSSSSSSSSSSSSSw.",   // 2 wide — brows pushed toward the edges
+    ][faceShape];
+    const EYE_ROW = [
+      "..SSEESSSSSSSSEESS..",   // 0 standard
+      "..SSSSEESSSSEESSSS..",   // 1 narrow — close-set
+      "..EESSSSSSSSSSSSEE..",   // 2 wide — far-set
+    ][faceShape];
+    const JAW_ROWS = [
+      ["...sSSSSSSSSSSSSs...", "....ssSSSSSSSSss....", ".....sssSSSSsss....."],   // 0 standard
+      ["....sSSSSSSSSSSs....", ".....ssSSSSSSss.....", "......sssSSsss......"],   // 1 narrow — tighter chin
+      ["..sSSSSSSSSSSSSSSs..", "...ssSSSSSSSSSSss...", "....sssSSSSSSsss...."],   // 2 wide — broader, squarer chin
+    ][faceShape];
     const base = [
       "......CCCCCCCC......",
       "....CCCCCCCCCCCC....",
@@ -5988,19 +6058,19 @@ function drawFace(cnv, pl, team){
       "...SSSSSSSSSSSSSS...",
       "..sSSSSSSSSSSSSSSs..",
       "..SSSSSSSSSSSSSSSS..",
-      "..SwwSSSSSSSSSSwwS..",
+      BROW_ROW,
       "..SSSSSSSSSSSSSSSS..",
-      "..SSEESSSSSSSSEESS..",
-      "..SSEESSSSSSSSEESS..",
+      EYE_ROW,
+      EYE_ROW,
       "..SSSSSSSSSSSSSSSS..",
       bigNoseRow, bigNoseRow,
       plainRow,                                          // row 16: mustache goes here
       plainRow,                                          // row 17: clean by default now —
                                                            // this used to have a mustache
                                                            // baked in for every man, tier or not
-      "...sSSSSSSSSSSSSs...",
-      "....ssSSSSSSSSss....",
-      ".....sssSSSSsss.....",
+      JAW_ROWS[0],
+      JAW_ROWS[1],
+      JAW_ROWS[2],
       "......JJJJJJJJ......",
       "....JJJJJJJJJJJJ....",
       "...JJJJJJJJJJJJJJ...",
@@ -6058,10 +6128,25 @@ function syncNavBar(){
   // when you're already at the top of the app
   const onHub = navStack.length <= 1 && (navStack.length === 0 || navStack[0] === showHub);
   bar.classList.toggle("show", !onHub);
+  // the mode picker + TEAM PAGE/LEAGUE/SETTINGS row is the true "home" shell — once the
+  // player has actually gone into a mode or a management screen, get out of the way
+  // entirely instead of leaving them buried below it needing to scroll. Checked against
+  // cardReturn (set unconditionally by every markScreen call) rather than navStack's
+  // contents — navStack gets wiped to [] right after boot on BOTH the showHub and the
+  // showTeamSelect paths, so its emptiness alone can't tell those two apart; cardReturn
+  // still correctly reflects whichever screen actually rendered.
+  const shell = document.getElementById("homeShell");
+  if (shell) shell.classList.toggle("hide", cardReturn !== showHub);
 }
 // remember the screen we're on so BACK (and the card's own back) can restore it
 function markScreen(fn){
   cardReturn = fn;
+  // "instant gratification" — whatever was just selected should be visible right away,
+  // not wherever the user happened to be scrolled on the previous screen (or a previous
+  // tab within the SAME screen, e.g. Front Office's MGR/FA/MOVES). Every real render
+  // goes through here, so this is the one place to reset it rather than hunting down
+  // every individual button handler.
+  if (menuEl) menuEl.scrollTop = 0;
   // don't stack a screen on top of itself (re-rendering the same screen, e.g. after a
   // button click that just refreshes it) — only push on an actual navigation
   if (navStack.length && navStack[navStack.length-1] === fn){ syncNavBar(); return; }
@@ -6127,6 +6212,9 @@ mPanel.addEventListener("click", e=>{
 });
 
 function showCard(pl, team, backFn){
+  if (menuEl) menuEl.scrollTop = 0;   // same "show it immediately" fix as markScreen —
+                                       // this screen renders directly into mPanel without
+                                       // going through the normal navigation path
   const STAT_COLORS = {pow:"#ff8a72", con:"#5fd8c8", spd:"#8fd1ff", def:"#c9a6ff", dur:"#ffd94a", prs:"#9adf8f"};
   const line = (label, key) => {
     const v = isFinite(pl[key]) ? pl[key] : 0;   // never let a missing/invalid stat
@@ -6754,35 +6842,6 @@ function loadCode(code){
     return {ok:true, hadTeam};
   }catch(e){ return {ok:false, hadTeam:false}; }
 }
-document.getElementById("btnSave").addEventListener("click", ()=>{
-  mPanel.innerHTML = `<div class="rTitle"><span>SAVE CODE</span></div>`+
-    `<textarea class="codeBox" readonly>${saveCode()}</textarea>`+
-    `<div class="note">copy this code somewhere safe \u00b7 paste it into LOAD CODE to restore your league, teams, and money</div>`;
-  const ta = mPanel.querySelector("textarea"); ta.focus(); ta.select();
-});
-document.getElementById("btnLoad").addEventListener("click", ()=>{
-  mPanel.innerHTML = `<div class="rTitle"><span>LOAD CODE</span></div>`+
-    `<textarea class="codeBox" placeholder="paste your save code here"></textarea>`+
-    `<div class="mBtns"><button id="btnApplyCode">APPLY</button></div><div class="note" id="loadNote"></div>`;
-  document.getElementById("btnApplyCode").addEventListener("click", ()=>{
-    const r = loadCode(mPanel.querySelector("textarea").value);
-    if (!r.ok){
-      document.getElementById("loadNote").textContent = "BAD CODE \u2014 CHECK THE PASTE AND TRY AGAIN";
-      return;
-    }
-    // A correct load with no visible confirmation reads as a broken one — jump
-    // straight to a screen that actually shows the restored team instead of leaving
-    // the player on a blank textarea after tapping APPLY. But if the code itself never
-    // carried a team (an old save made before this field existed), say so honestly —
-    // claiming "welcome back" to a team that was never actually in the code is worse
-    // than saying nothing.
-    if (LEAGUE.active) showSeason();
-    else if (r.hadTeam) showHub("\u2605 LOADED! WELCOME BACK TO " + TEAMS[selUs].name + ".");
-    else showHub("\u2605 LOADED \u2014 but this code is from before team-select was saved, so it kept " + TEAMS[selUs].name + ". Save again to lock in your team going forward.");
-  });
-});
-
-
 // ---------- the three modes of play ----------
 // CAREER: a full season -> playoffs -> offseason. If one is already running, drop the
 // player back into it rather than making them hunt through the LEAGUE screen.
@@ -6800,15 +6859,8 @@ document.getElementById("modeExhib").addEventListener("click", ()=>{
   showGameDay();
 });
 document.getElementById("modeDerby").addEventListener("click", ()=>openDerby(false));
-document.getElementById("btnSettings").addEventListener("click", ()=>showSettings());
 document.getElementById("navBack").addEventListener("click", goBack);
 document.getElementById("navHome").addEventListener("click", goHome);
-document.getElementById("btnTeam").addEventListener("click", showTeamPage);
-document.getElementById("btnLeague").addEventListener("click", showLeague);
-document.getElementById("btnChangeTeam").addEventListener("click", ()=>{
-  if (LEAGUE.active){ showMsg && showMsg("FINISH THE SEASON FIRST", true, 1400); return; }
-  showTeamSelect();
-});
 
 function ratingOf(pl){ return (pl.pow + pl.con + pl.spd + pl.def) / 4; }
 function updateHappiness(t){
@@ -6954,38 +7006,58 @@ function reSignQuote(pl, years){
   const perYear = Math.round(askingPrice(pl) * (1 - a.loyalty*0.18) / 100) * 100;
   return {perYear, total: perYear*years};
 }
+const LG_TABS = [
+  {id:"stand", label:"STANDINGS"},
+  {id:"lead", label:"LEADERS"},
+];
 function showSeason(){
   if (LEAGUE.round >= LEAGUE.games){
     if (!LEAGUE.awards){ LEAGUE.awards = computeAwards(); }
     if (!LEAGUE.playoff){ seedPlayoffs(); }
     return showPlayoffs();
   }
-  const [a,b] = myMatchup();
-  const opp = a===selUs ? b : a;
-  const mid = Math.floor(LEAGUE.games/2);
-  const atBreak = LEAGUE.round === mid;
-  const asDone = LEAGUE.allStarPlayed, hrdDone = LEAGUE.derbyPlayed;
-  const breakHTML = atBreak
-    ? `<div class="rTitle"><span>\u2605 ALL-STAR BREAK \u2605</span></div>`+
-      `<div class="note" style="opacity:.75">the league pauses \u00b7 neither event counts in the standings</div>`+
-      `<div class="mBtns">`+
-        (hrdDone
-          ? `<button disabled style="opacity:.4">\u2713 DERBY COMPLETE</button>`
-          : `<button id="btnHRD" class="cta">\u2605 HOME RUN DERBY</button>`)+
-        (asDone
-          ? `<button disabled style="opacity:.4">\u2713 ALL-STAR GAME PLAYED</button>`
-          : `<button id="btnAllStar" class="cta">\u2605 ALL-STAR GAME</button>`)+
-      `</div>`+
-      `<div class="note" style="font-size:10px;opacity:.6">derby: 8 sluggers, bracket to the title \u00b7 game: the league's best, no fatigue or injuries</div>`
-    : "";
-  mPanel.innerHTML = standingsHTML() +
-    breakHTML +
-    `<div class="mBtns"><button id="btnPlayNext">GAME ${LEAGUE.round+1} vs ${TEAMS[opp].name} \u2192 GAME DAY</button></div>` +
-    `<div class="note">other games simulate after yours</div>` +
-    (LEAGUE.tradeDeadline!=null && !deadlinePassed() && (LEAGUE.tradeDeadline-LEAGUE.round)<=3
-      ? `<div class="note" style="color:#ffd94a">\u26a0 TRADE DEADLINE IN ${LEAGUE.tradeDeadline-LEAGUE.round} GAME(S) \u2014 TEAM PAGE \u2192 FRONT OFFICE</div>` : "")+
-    leadersHTML();
-  document.getElementById("btnPlayNext").addEventListener("click", showGameDay);
+  if (!S.lgTab) S.lgTab = "stand";
+  const tab = S.lgTab;
+  const tabBar = `<div class="chips" style="margin:8px 0">`+
+    LG_TABS.map(x=>`<button data-lgt="${x.id}" class="tchip ${tab===x.id?'sel':''}">${x.label}</button>`).join("")+
+    `</div>`;
+
+  let body = "";
+  if (tab === "stand"){
+    const [a,b] = myMatchup();
+    const opp = a===selUs ? b : a;
+    const mid = Math.floor(LEAGUE.games/2);
+    const atBreak = LEAGUE.round === mid;
+    const asDone = LEAGUE.allStarPlayed, hrdDone = LEAGUE.derbyPlayed;
+    const breakHTML = atBreak
+      ? `<div class="rTitle"><span>\u2605 ALL-STAR BREAK \u2605</span></div>`+
+        `<div class="note" style="opacity:.75">the league pauses \u00b7 neither event counts in the standings</div>`+
+        `<div class="mBtns">`+
+          (hrdDone
+            ? `<button disabled style="opacity:.4">\u2713 DERBY COMPLETE</button>`
+            : `<button id="btnHRD" class="cta">\u2605 HOME RUN DERBY</button>`)+
+          (asDone
+            ? `<button disabled style="opacity:.4">\u2713 ALL-STAR GAME PLAYED</button>`
+            : `<button id="btnAllStar" class="cta">\u2605 ALL-STAR GAME</button>`)+
+        `</div>`+
+        `<div class="note" style="font-size:10px;opacity:.6">derby: 8 sluggers, bracket to the title \u00b7 game: the league's best, no fatigue or injuries</div>`
+      : "";
+    body = standingsHTML() +
+      breakHTML +
+      `<div class="mBtns"><button id="btnPlayNext">GAME ${LEAGUE.round+1} vs ${TEAMS[opp].name} \u2192 GAME DAY</button></div>` +
+      `<div class="note">other games simulate after yours</div>` +
+      (LEAGUE.tradeDeadline!=null && !deadlinePassed() && (LEAGUE.tradeDeadline-LEAGUE.round)<=3
+        ? `<div class="note" style="color:#ffd94a">\u26a0 TRADE DEADLINE IN ${LEAGUE.tradeDeadline-LEAGUE.round} GAME(S) \u2014 TEAM PAGE \u2192 FRONT OFFICE</div>` : "");
+  } else {
+    body = leadersHTML();
+  }
+
+  mPanel.innerHTML = tabBar + body;
+  mPanel.querySelectorAll("[data-lgt]").forEach(b=>b.addEventListener("click", ()=>{
+    S.lgTab = b.dataset.lgt; showSeason();
+  }));
+  const bpn = document.getElementById("btnPlayNext");
+  if (bpn) bpn.addEventListener("click", showGameDay);
   const asb = document.getElementById("btnAllStar");
   if (asb) asb.addEventListener("click", ()=>{ LEAGUE.allStarPlayed = true; startAllStar(); });
   const hrd = document.getElementById("btnHRD");
