@@ -588,7 +588,7 @@
 </style>
 </head>
 <body>
-<header><h1>SANDLOT STARZ</h1><span>full game v1.45 &nbsp;<span id="musTgl" title="music">♪</span></span></header>
+<header><h1>SANDLOT STARZ</h1><span>full game v1.46 &nbsp;<span id="musTgl" title="music">♪</span></span></header>
 
 <div id="board">
   <div class="cell"><span class="lbl" id="lRuns">SCORE</span><span class="val" id="sRuns">0-0</span></div>
@@ -4434,16 +4434,12 @@ function autoDerbyField(){
 function openDerby(auto){
   const pool = derbyPool().slice(0, 16);
   // youControl = the entrants YOU actually swing for. Everyone else (including other
-  // players from your own club) is simmed. This must ALWAYS be a real choice — even
-  // the "auto" All-Star-break entry point used to silently lock you into your best
-  // masher with zero UI and no way to pick anyone else. The FIELD can still be picked
-  // for you (curating 8 sluggers mid-season is tedious); WHO YOU BAT FOR never is.
-  DERBY = {phase: auto ? "control" : "select", pool, field:[], round:0, matches:[],
-           results:{}, cur:null, youControl:[], autoField:!!auto};
-  if (auto){
-    DERBY.field = autoDerbyField();
-    DERBY.youControl = defaultControl(DERBY.field);   // pre-check a sane default
-  }
+  // players from your own club) is simmed and fills out the rest of the 8-man field
+  // automatically. This must ALWAYS be a real choice — even the "auto" All-Star-break
+  // entry point used to silently lock you into your best masher with zero UI and no
+  // way to pick anyone else.
+  DERBY = {phase: "count", pool, field:[], round:0, matches:[],
+           results:{}, cur:null, youControl:[], wantCount:1, autoField:!!auto};
   derbyOverlay.classList.add("show");
   renderDerbyCard();
 }
@@ -4660,100 +4656,84 @@ function renderDerbyCard(){
   const btn = `font-family:"Courier New",monospace;font-weight:bold;letter-spacing:2px;background:var(--bulb);color:#3a2c00;border:none;border-radius:8px;padding:12px 22px;cursor:pointer;box-shadow:0 4px 0 #8a6a00;margin:4px;`;
   const dark = `font-family:"Courier New",monospace;font-weight:bold;letter-spacing:2px;background:#05070c;color:#e9e4d6;border:2px solid #e9e4d6;border-radius:6px;padding:10px 16px;cursor:pointer;margin:3px;`;
 
-  if (d.phase === "select"){
+  if (d.phase === "count"){
     derbyCard.innerHTML =
       `<div style="color:var(--bulb);font-size:18px;letter-spacing:4px;margin-bottom:4px">\u2605 HOME RUN DERBY \u2605</div>`+
-      `<div style="font-size:11px;opacity:.75;margin-bottom:10px">PICK 8 SLUGGERS FOR THE FIELD \u00b7 ${d.field.length}/8</div>`+
+      `<div style="font-size:11px;opacity:.75;margin-bottom:14px">how many sluggers do you want to swing for? \u00b7 the game fills the rest of the 8-man field on its own</div>`+
+      `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">`+
+        Array.from({length:8},(_,k)=>k+1).map(n=>
+          `<button class="dbCount" data-n="${n}" style="padding:14px 4px;font-family:inherit;font-size:16px;font-weight:bold;`+
+          `background:#12233a;color:var(--chalk);border:2px solid #2c405e;border-radius:8px;cursor:pointer;min-height:48px;">${n}</button>`
+        ).join("")+
+      `</div>`+
+      `<div style="margin-top:4px"><button id="dbQuit" style="${dark}">QUIT</button></div>`;
+    derbyCard.querySelectorAll(".dbCount").forEach(el=>el.addEventListener("click", ()=>{
+      d.wantCount = +el.dataset.n;
+      d.youControl = [];
+      d.phase = "pick";
+      renderDerbyCard();
+    }));
+    document.getElementById("dbQuit").addEventListener("click", ()=>{
+      if (d.autoField){
+        // backed out before ever swinging a pitch — don't burn the All-Star break's
+        // one derby offer on a screen they never actually played through
+        LEAGUE.derbyPlayed = false;
+      }
+      closeDerby();
+    });
+    return;
+  }
+
+  // ---- who are YOU swinging for? pick exactly wantCount, then the rest of the
+  // 8-man field is drawn at random and the whole thing reseeded by rank ----
+  if (d.phase === "pick"){
+    const n = d.wantCount;
+    const done = d.youControl.length === n;
+    derbyCard.innerHTML =
+      `<div style="color:var(--bulb);font-size:18px;letter-spacing:4px;margin-bottom:4px">WHO DO YOU BAT FOR?</div>`+
+      `<div style="font-size:11px;opacity:.75;margin-bottom:4px">tap ${n} slugger${n===1?"":"s"} \u00b7 everyone else in the field is filled in and simmed for you</div>`+
+      `<div style="font-size:11px;color:${done?'#5fd8c8':'#ff8a72'};margin-bottom:10px">PICKED ${d.youControl.length} OF ${n}</div>`+
       `<div style="max-height:300px;overflow-y:auto;text-align:left">`+
         d.pool.map((e,i)=>{
-          const on = d.field.includes(e);
-          return `<div class="dbPick" data-i="${i}" style="display:flex;justify-content:space-between;padding:6px 8px;margin:2px 0;cursor:pointer;border-radius:4px;background:${on?'rgba(255,217,74,.18)':'rgba(44,64,94,.25)'};border:1px solid ${on?'var(--bulb)':'transparent'}">`+
-            `<span style="font-size:11px">${on?'\u2605 ':'  '}${padN(e.pl.name,11)}</span>`+
+          const on = d.youControl.includes(e);
+          const disabled = !on && d.youControl.length>=n;
+          return `<div class="dbPick" data-i="${i}" style="display:flex;justify-content:space-between;padding:6px 8px;margin:2px 0;cursor:${disabled?'default':'pointer'};border-radius:4px;`+
+            `background:${on?'rgba(95,216,200,.18)':'rgba(44,64,94,.25)'};border:1px solid ${on?'#5fd8c8':'transparent'};${disabled?'opacity:.4':''}">`+
+            `<span style="font-size:11px">${on?'\u25b6 ':'  '}${padN(e.pl.name,11)}</span>`+
             `<span style="font-size:11px;opacity:.8">${TEAMS[e.team].name} \u00b7 ${(e.pl.st&&e.pl.st.hr)||0} HR \u00b7 PWR ${Math.round(e.pl.pow*99)}</span>`+
           `</div>`;
         }).join("")+
       `</div>`+
       `<div style="margin-top:10px">`+
-        (d.field.length===8 ? `<button id="dbStart" style="${btn}">START THE DERBY</button>` : ``)+
-        `<button id="dbAuto" style="${dark}">AUTO-FILL TOP 8</button>`+
-        `<button id="dbQuit" style="${dark}">QUIT</button>`+
+        (done ? `<button id="dbGo" style="${btn}">START THE DERBY</button>` : ``)+
+        `<button id="dbBack" style="${dark}">BACK</button>`+
       `</div>`;
     derbyCard.querySelectorAll(".dbPick").forEach(el=>el.addEventListener("click", ()=>{
       const e = d.pool[+el.dataset.i];
-      const i = d.field.indexOf(e);
-      if (i>=0) d.field.splice(i,1);
-      else if (d.field.length < 8) d.field.push(e);
-      renderDerbyCard();
-    }));
-    const st = document.getElementById("dbStart");
-    if (st) st.addEventListener("click", ()=>{
-      // you always get a swing — if you picked none of your own, your leader takes the 8th slot
-      if (!d.field.some(e=>e.team===selUs)){
-        const mine = d.pool.find(e=>e.team===selUs) || derbyPool().find(e=>e.team===selUs);
-        if (mine) d.field[7] = mine;
-      }
-      d.youControl = defaultControl(d.field);   // pre-check a sane default (your best guy)
-      d.phase = "control";
-      renderDerbyCard();
-    });
-    document.getElementById("dbAuto").addEventListener("click", ()=>{
-      d.field = autoDerbyField(); renderDerbyCard();
-    });
-    document.getElementById("dbQuit").addEventListener("click", closeDerby);
-    return;
-  }
-
-  // ---- who are YOU swinging for? default is one hitter; the rest are simmed ----
-  if (d.phase === "control"){
-    const n = d.youControl.length;
-    derbyCard.innerHTML =
-      `<div style="color:var(--bulb);font-size:18px;letter-spacing:4px;margin-bottom:4px">WHO DO YOU BAT FOR?</div>`+
-      `<div style="font-size:11px;opacity:.75;margin-bottom:4px">tap to take the bat \u00b7 everyone else is simmed</div>`+
-      `<div style="font-size:11px;color:${n?'#5fd8c8':'#ff8a72'};margin-bottom:10px">`+
-        `YOU CONTROL ${n} OF 8 \u00b7 ${n===0?'pick at least one':n===1?'one round of swings':n+' rounds of swings'}</div>`+
-      `<div style="max-height:280px;overflow-y:auto;text-align:left">`+
-        d.field.map((e,i)=>{
-          const on = d.youControl.includes(e);
-          const mine = e.team===selUs;
-          return `<div class="dbCtl" data-i="${i}" style="display:flex;justify-content:space-between;align-items:center;padding:8px;margin:2px 0;cursor:pointer;border-radius:4px;background:${on?'rgba(95,216,200,.18)':'rgba(44,64,94,.25)'};border:1px solid ${on?'#5fd8c8':'transparent'}">`+
-            `<span style="font-size:11px;display:flex;align-items:center;gap:6px">`+
-              `<canvas class="dface" width="26" height="26" data-team="${e.team}" data-name="${e.pl.name}"></canvas>`+
-              `${on?'\u25b6 YOU':'CPU'} \u00b7 ${e.pl.name}${mine?' \u2605':''}</span>`+
-            `<span style="font-size:10px;opacity:.75">${TEAMS[e.team].name} \u00b7 PWR ${Math.round(e.pl.pow*99)}</span>`+
-          `</div>`;
-        }).join("")+
-      `</div>`+
-      `<div style="margin-top:10px">`+
-        (n>0 ? `<button id="dbGo" style="${btn}">START THE DERBY</button>` : ``)+
-        `<button id="dbOne" style="${dark}">JUST MY BEST</button>`+
-        `<button id="dbAll" style="${dark}">ALL MY GUYS</button>`+
-        `<button id="dbBack" style="${dark}">${d.autoField ? "CANCEL" : "BACK"}</button>`+
-      `</div>`;
-    derbyCard.querySelectorAll(".dbCtl").forEach(el=>el.addEventListener("click", ()=>{
-      const e = d.field[+el.dataset.i];
       const i = d.youControl.indexOf(e);
-      if (i>=0) d.youControl.splice(i,1); else d.youControl.push(e);
+      if (i>=0) d.youControl.splice(i,1);
+      else if (d.youControl.length < n) d.youControl.push(e);
       renderDerbyCard();
     }));
     const go = document.getElementById("dbGo");
-    if (go) go.addEventListener("click", ()=>{ derbySeed(); renderDerbyCard(); });
-    document.getElementById("dbOne").addEventListener("click", ()=>{
-      d.youControl = defaultControl(d.field); renderDerbyCard();
-    });
-    document.getElementById("dbAll").addEventListener("click", ()=>{
-      d.youControl = d.field.filter(e=>e.team===selUs); renderDerbyCard();
+    if (go) go.addEventListener("click", ()=>{
+      // your picks are guaranteed slots; the rest of the 8-man field is drawn at
+      // random from whoever's left in the pool, then the whole thing is reseeded by
+      // rank so the bracket stays fair rather than clustering your picks together
+      const rest = d.pool.filter(e => !d.youControl.includes(e));
+      for (let i = rest.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [rest[i], rest[j]] = [rest[j], rest[i]];
+      }
+      const need = 8 - d.youControl.length;
+      d.field = [...d.youControl, ...rest.slice(0, need)]
+        .sort((a,b) => hrScore(b.pl) - hrScore(a.pl));
+      derbySeed();
+      renderDerbyCard();
     });
     document.getElementById("dbBack").addEventListener("click", ()=>{
-      if (d.autoField){
-        // backed out before ever swinging a pitch — don't burn the All-Star break's
-        // one derby offer on a screen they never actually played through
-        LEAGUE.derbyPlayed = false;
-        closeDerby();
-        return;
-      }
-      d.phase = "select"; renderDerbyCard();
+      d.phase = "count"; renderDerbyCard();
     });
-    paintDerbyFaces();
     return;
   }
 
